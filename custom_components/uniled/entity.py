@@ -7,17 +7,7 @@ from functools import partial
 # Fix Issue #74
 # from homeassistant.backports.functools import cached_property
 from functools import cached_property
-from homeassistant.const import (
-    ATTR_CONNECTIONS,
-    ATTR_HW_VERSION,
-    ATTR_IDENTIFIERS,
-    ATTR_MANUFACTURER,
-    ATTR_MODEL,
-    ATTR_NAME,
-    ATTR_SW_VERSION,
-    ATTR_SUGGESTED_AREA,
-    Platform,
-)
+from homeassistant.const import Platform
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.config_entries import ConfigEntry
@@ -26,7 +16,6 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback, EntityPlatform
-from homeassistant.helpers.typing import UndefinedType
 
 from .const import (
     DOMAIN,
@@ -213,27 +202,25 @@ class UniledEntity(CoordinatorEntity[UniledUpdateCoordinator]):
     def _async_device_info(
         self, device: UniledDevice, entry: config_entries.ConfigEntry
     ) -> DeviceInfo:
-        device_info: DeviceInfo = {
-            ATTR_IDENTIFIERS: {(DOMAIN, entry.entry_id)},
-            ATTR_NAME: device.name,
-            ATTR_MODEL: device.master.get(ATTR_UL_INFO_HARDWARE, device.description),
-            ATTR_MANUFACTURER: device.master.get(
+        device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=device.name,
+            model=device.master.get(ATTR_UL_INFO_HARDWARE, device.description),
+            manufacturer=device.master.get(
                 ATTR_UL_INFO_MANUFACTURER, device.manufacturer
             ),
-            ATTR_HW_VERSION: device.master.get(
-                ATTR_UL_INFO_MODEL_NAME, device.model_name
-            ),
-            ATTR_SW_VERSION: device.master.get(ATTR_UL_INFO_FIRMWARE, None),
-            ATTR_SUGGESTED_AREA: device.master.get(ATTR_UL_SUGGESTED_AREA, None),
-        }
+            hw_version=device.master.get(ATTR_UL_INFO_MODEL_NAME, device.model_name),
+            sw_version=device.master.get(ATTR_UL_INFO_FIRMWARE, None),
+            suggested_area=device.master.get(ATTR_UL_SUGGESTED_AREA, None),
+        )
 
         if device.transport == UNILED_TRANSPORT_NET:
             if entry.unique_id:
-                device_info[ATTR_CONNECTIONS] = {
+                device_info["connections"] = {
                     (dr.CONNECTION_NETWORK_MAC, entry.unique_id)
                 }
         elif device.transport == UNILED_TRANSPORT_BLE:
-            device_info[ATTR_CONNECTIONS] = {(dr.CONNECTION_BLUETOOTH, device.address)}
+            device_info["connections"] = {(dr.CONNECTION_BLUETOOTH, device.address)}
 
         return device_info
 
@@ -320,9 +307,10 @@ class UniledEntity(CoordinatorEntity[UniledUpdateCoordinator]):
         return self.feature.key or self.feature.attr
     
     @property
-    def name(self) -> str | UndefinedType | None:
+    def name(self) -> str | None:
         """Return entity name"""
-        if (name := super().name) is None or isinstance(name, UndefinedType):
+        # super().name may be the UNDEFINED sentinel: use the feature name then
+        if not isinstance(name := super().name, str):
             name = self.feature.name
         channel_name = self._channel_name
         # _LOGGER.warn("%s: Channel Name: %s - %s", self.feature.key, channel_name, name)
